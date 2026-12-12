@@ -5,6 +5,7 @@ import { JwtService } from "@nestjs/jwt";
 import { json, type NextFunction, type Request, type Response } from "express";
 import { AppModule } from "./app.module";
 import { NotificationGateway } from "./notification.gateway";
+import { RedisIoAdapter } from "./redis-io.adapter";
 
 const port = Number(process.env.PORT ?? 4000);
 const jwtSecret = process.env.JWT_SECRET;
@@ -14,12 +15,21 @@ if (!jwtSecret || !internalApiKey) {
 }
 
 async function bootstrap() {
+  const redisUrl = process.env.REDIS_URL;
+  if (!redisUrl) {
+    throw new Error("REDIS_URL must be configured.");
+  }
+
   const app = await NestFactory.create(AppModule);
+  const socketAdapter = new RedisIoAdapter(app);
+  await socketAdapter.connectToRedis(redisUrl);
+  app.useWebSocketAdapter(socketAdapter);
   app.use(json());
   const jwt = app.get(JwtService);
   const notifications = app.get(NotificationGateway);
 
   app.use("/api", async (req: Request, res: Response) => {
+    res.setHeader("X-API-Instance", process.env.INSTANCE_ID ?? "api-gateway");
     const path = req.originalUrl.replace(/^\/api/, "");
     const publicAuthRoute =
       req.method === "POST" &&

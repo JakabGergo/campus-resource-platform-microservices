@@ -17,7 +17,9 @@ services:
         condition: service_healthy
       notifications-mfe:
         condition: service_healthy
-      api-gateway:
+      api-gateway-1:
+        condition: service_healthy
+      api-gateway-2:
         condition: service_healthy
     networks: [frontend, backend, ingress]
     restart: unless-stopped
@@ -81,7 +83,8 @@ services:
     volumes:
       - identity-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test:
+        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -97,7 +100,8 @@ services:
     volumes:
       - resources-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test:
+        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -113,7 +117,18 @@ services:
     volumes:
       - bookings-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test:
+        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -139,7 +154,13 @@ services:
     networks: [backend]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4101/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4101/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -161,7 +182,13 @@ services:
     networks: [backend]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4102/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4102/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -188,12 +215,18 @@ services:
     networks: [backend]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4103/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4103/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 10s
       timeout: 3s
       retries: 10
 
-  api-gateway:
+  api-gateway-1:
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -207,6 +240,8 @@ services:
       IDENTITY_SERVICE_URL: http://identity-service:4101
       RESOURCES_SERVICE_URL: http://resources-service:4102
       BOOKINGS_SERVICE_URL: http://bookings-service:4103
+      REDIS_URL: redis://redis:6379
+      INSTANCE_ID: api-gateway-1
     depends_on:
       identity-service:
         condition: service_healthy
@@ -214,12 +249,63 @@ services:
         condition: service_healthy
       bookings-service:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 10s
       timeout: 3s
       retries: 10
-    networks: [backend]
+    networks:
+      backend:
+        aliases: [api-gateway]
+    restart: unless-stopped
+
+  api-gateway-2:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        WORKSPACE: "@unireserve/api-gateway"
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deployment}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-only-internal-key}
+      IDENTITY_SERVICE_URL: http://identity-service:4101
+      RESOURCES_SERVICE_URL: http://resources-service:4102
+      BOOKINGS_SERVICE_URL: http://bookings-service:4103
+      REDIS_URL: redis://redis:6379
+      INSTANCE_ID: api-gateway-2
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      resources-service:
+        condition: service_healthy
+      bookings-service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      backend:
+        aliases: [api-gateway]
     restart: unless-stopped
 
 networks:
