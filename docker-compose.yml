@@ -1,0 +1,46 @@
+name: unireserve
+services:
+  nginx:
+    build: { context: ., dockerfile: infrastructure/nginx/Dockerfile }
+    ports: ["8080:80"]
+    depends_on:
+      shell: { condition: service_healthy }
+      auth-mfe: { condition: service_healthy }
+      resources-mfe: { condition: service_healthy }
+      bookings-mfe: { condition: service_healthy }
+      notifications-mfe: { condition: service_healthy }
+      mock-api: { condition: service_healthy }
+    networks: [frontend, backend, ingress]
+    restart: unless-stopped
+  shell:
+    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile, args: { APP_DIR: shell, WORKSPACE: "@unireserve/shell" } }
+    networks: [frontend]
+    restart: unless-stopped
+  auth-mfe:
+    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile, args: { APP_DIR: auth-mfe, WORKSPACE: "@unireserve/auth-mfe" } }
+    networks: [frontend]
+    restart: unless-stopped
+  resources-mfe:
+    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile, args: { APP_DIR: resources-mfe, WORKSPACE: "@unireserve/resources-mfe" } }
+    networks: [frontend]
+    restart: unless-stopped
+  bookings-mfe:
+    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile, args: { APP_DIR: bookings-mfe, WORKSPACE: "@unireserve/bookings-mfe" } }
+    networks: [frontend]
+    restart: unless-stopped
+  notifications-mfe:
+    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile, args: { APP_DIR: notifications-mfe, WORKSPACE: "@unireserve/notifications-mfe" } }
+    networks: [frontend]
+    restart: unless-stopped
+  mock-api:
+    build: { context: ., dockerfile: backend/mock-api/Dockerfile }
+    environment:
+      PORT: 4000
+      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-student@ubbcluj.ro}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-demo123}
+    networks: [backend]
+    restart: unless-stopped
+networks:
+  frontend: { internal: true }
+  backend: { internal: true }
+  ingress: {}

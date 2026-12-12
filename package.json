@@ -1,0 +1,28 @@
+{
+  "name": "unireserve-platform",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "backend/*"
+  ],
+  "scripts": {
+    "format": "prettier --write \"{apps,packages,backend,infrastructure}/**/*.{ts,tsx,css,json}\"",
+    "dev": "concurrently -k -n shell,auth,resources,bookings,notifications,api -c cyan,magenta,green,yellow,blue,white \"npm:dev:shell\" \"npm:dev:auth\" \"npm:dev:resources\" \"npm:dev:bookings\" \"npm:dev:notifications\" \"npm:dev:api\"",
+    "dev:shell": "npm run dev -w @unireserve/shell",
+    "dev:auth": "npm run dev -w @unireserve/auth-mfe",
+    "dev:resources": "npm run dev -w @unireserve/resources-mfe",
+    "dev:bookings": "npm run dev -w @unireserve/bookings-mfe",
+    "dev:notifications": "npm run dev -w @unireserve/notifications-mfe",
+    "dev:api": "npm run dev -w @unireserve/mock-api",
+    "build": "npm run build --workspaces --if-present",
+    "build:all": "npm run build",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.10.2",
+    "typescript": "~5.7.3"
+  }
+}
