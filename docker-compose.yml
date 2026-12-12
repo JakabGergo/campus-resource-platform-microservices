@@ -1,46 +1,235 @@
 name: unireserve
 services:
   nginx:
-    build: { context: ., dockerfile: infrastructure/nginx/Dockerfile }
-    ports: ["8080:80"]
+    build:
+      context: .
+      dockerfile: infrastructure/nginx/Dockerfile
+    ports:
+      - "8080:80"
     depends_on:
-      shell: { condition: service_healthy }
-      auth-mfe: { condition: service_healthy }
-      resources-mfe: { condition: service_healthy }
-      bookings-mfe: { condition: service_healthy }
-      notifications-mfe: { condition: service_healthy }
-      mock-api: { condition: service_healthy }
+      shell:
+        condition: service_healthy
+      auth-mfe:
+        condition: service_healthy
+      resources-mfe:
+        condition: service_healthy
+      bookings-mfe:
+        condition: service_healthy
+      notifications-mfe:
+        condition: service_healthy
+      api-gateway:
+        condition: service_healthy
     networks: [frontend, backend, ingress]
     restart: unless-stopped
+
   shell:
-    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile, args: { APP_DIR: shell, WORKSPACE: "@unireserve/shell" } }
+    build:
+      context: .
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+      args:
+        APP_DIR: shell
+        WORKSPACE: "@unireserve/shell"
     networks: [frontend]
     restart: unless-stopped
+
   auth-mfe:
-    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile, args: { APP_DIR: auth-mfe, WORKSPACE: "@unireserve/auth-mfe" } }
+    build:
+      context: .
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+      args:
+        APP_DIR: auth-mfe
+        WORKSPACE: "@unireserve/auth-mfe"
     networks: [frontend]
     restart: unless-stopped
+
   resources-mfe:
-    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile, args: { APP_DIR: resources-mfe, WORKSPACE: "@unireserve/resources-mfe" } }
+    build:
+      context: .
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+      args:
+        APP_DIR: resources-mfe
+        WORKSPACE: "@unireserve/resources-mfe"
     networks: [frontend]
     restart: unless-stopped
+
   bookings-mfe:
-    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile, args: { APP_DIR: bookings-mfe, WORKSPACE: "@unireserve/bookings-mfe" } }
+    build:
+      context: .
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+      args:
+        APP_DIR: bookings-mfe
+        WORKSPACE: "@unireserve/bookings-mfe"
     networks: [frontend]
     restart: unless-stopped
+
   notifications-mfe:
-    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile, args: { APP_DIR: notifications-mfe, WORKSPACE: "@unireserve/notifications-mfe" } }
+    build:
+      context: .
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+      args:
+        APP_DIR: notifications-mfe
+        WORKSPACE: "@unireserve/notifications-mfe"
     networks: [frontend]
     restart: unless-stopped
-  mock-api:
-    build: { context: ., dockerfile: backend/mock-api/Dockerfile }
+
+  identity-db:
+    image: postgres:17-alpine
     environment:
-      PORT: 4000
-      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-student@ubbcluj.ro}
-      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-demo123}
+      POSTGRES_DB: identity_db
+      POSTGRES_USER: ${IDENTITY_DB_USER:-identity_user}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity_dev_password}
+    volumes:
+      - identity-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     networks: [backend]
     restart: unless-stopped
+
+  resources-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: resources_db
+      POSTGRES_USER: ${RESOURCES_DB_USER:-resources_user}
+      POSTGRES_PASSWORD: ${RESOURCES_DB_PASSWORD:-resources_dev_password}
+    volumes:
+      - resources-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+    restart: unless-stopped
+
+  bookings-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: bookings_db
+      POSTGRES_USER: ${BOOKINGS_DB_USER:-bookings_user}
+      POSTGRES_PASSWORD: ${BOOKINGS_DB_PASSWORD:-bookings_dev_password}
+    volumes:
+      - bookings-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+    restart: unless-stopped
+
+  identity-service:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        WORKSPACE: "@unireserve/identity-service"
+    environment:
+      NODE_ENV: development
+      PORT: 4101
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deployment}
+      DATABASE_URL: postgresql://${IDENTITY_DB_USER:-identity_user}:${IDENTITY_DB_PASSWORD:-identity_dev_password}@identity-db:5432/identity_db
+      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-student@ubbcluj.ro}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-demo123}
+    depends_on:
+      identity-db:
+        condition: service_healthy
+    networks: [backend]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4101/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  resources-service:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        WORKSPACE: "@unireserve/resources-service"
+    environment:
+      NODE_ENV: development
+      PORT: 4102
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deployment}
+      DATABASE_URL: postgresql://${RESOURCES_DB_USER:-resources_user}:${RESOURCES_DB_PASSWORD:-resources_dev_password}@resources-db:5432/resources_db
+    depends_on:
+      resources-db:
+        condition: service_healthy
+    networks: [backend]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4102/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  bookings-service:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        WORKSPACE: "@unireserve/bookings-service"
+    environment:
+      NODE_ENV: development
+      PORT: 4103
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deployment}
+      DATABASE_URL: postgresql://${BOOKINGS_DB_USER:-bookings_user}:${BOOKINGS_DB_PASSWORD:-bookings_dev_password}@bookings-db:5432/bookings_db
+      RESOURCES_SERVICE_URL: http://resources-service:4102
+      API_GATEWAY_INTERNAL_URL: http://api-gateway:4000/internal/notifications
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-only-internal-key}
+    depends_on:
+      bookings-db:
+        condition: service_healthy
+      resources-service:
+        condition: service_healthy
+    networks: [backend]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4103/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        WORKSPACE: "@unireserve/api-gateway"
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deployment}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-only-internal-key}
+      IDENTITY_SERVICE_URL: http://identity-service:4101
+      RESOURCES_SERVICE_URL: http://resources-service:4102
+      BOOKINGS_SERVICE_URL: http://bookings-service:4103
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      resources-service:
+        condition: service_healthy
+      bookings-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+    restart: unless-stopped
+
 networks:
-  frontend: { internal: true }
-  backend: { internal: true }
+  frontend:
+    internal: true
+  backend:
+    internal: true
   ingress: {}
+
+volumes:
+  identity-data:
+  resources-data:
+  bookings-data:

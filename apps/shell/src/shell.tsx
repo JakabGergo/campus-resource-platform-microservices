@@ -59,9 +59,20 @@ export default function Shell() {
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
+    if (!user) {
+      setSocketState("disconnected");
+      return;
+    }
+    const token = getSession()?.token;
+    if (!token) {
+      setSocketState("disconnected");
+      return;
+    }
+    setSocketState("connecting");
     const socket: Socket = io({
       path: "/socket.io",
       transports: ["websocket", "polling"],
+      auth: { token },
     });
     socket.on("connect", () => setSocketState("live"));
     socket.on("disconnect", () => setSocketState("reconnecting"));
@@ -74,9 +85,10 @@ export default function Shell() {
       );
     });
     return () => {
+      socket.off("disconnect");
       socket.disconnect();
     };
-  }, []);
+  }, [user?.id]);
   useEffect(() => {
     const stopAuth = onPlatformEvent("auth:changed", ({ user }) =>
       setUser(user),

@@ -1,14 +1,14 @@
-# C4 Context — UniReserve Phase 1
+# C4 Context — UniReserve
 
 ```mermaid
 flowchart LR
   Student[Student or staff member]
   Admin[University administrator]
   System[UniReserve campus booking platform]
-  Api[Temporary Mock API]
+  Gateway[API Gateway]
   Student -->|Browse spaces, book, receive updates| System
   Admin -->|Review campus workspace| System
-  System -->|REST + Socket.IO| Api
+  System -->|REST + Socket.IO| Gateway
 ```
 
-The mock API represents the future API Gateway and notification service boundary. It is intentionally not a production backend.
+The Gateway routes authenticated REST requests to the Identity, Resources, and Bookings services. Its internal implementation and PostgreSQL data stores are shown in the C4 container model.

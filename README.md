@@ -1,35 +1,56 @@
 # UniReserve
 
-UniReserve is a campus resource booking platform. Phase 1 provides a single React application assembled at runtime from independently built Module Federation frontends and a temporary Express API.
+UniReserve is a campus resource booking platform. The browser app is assembled from independently built Module Federation frontends and uses a NestJS API Gateway backed by Identity, Resources, and Bookings services.
 
 ## Run with Docker
 
 Requirements: Docker Desktop with Compose v2. From the repository root:
 
-```sh
+```powershell
+Copy-Item .env.example .env
 docker compose up --build
 ```
 
-Open <http://localhost:8080>. Sign in with `student@ubbcluj.ro` and `demo123`. Browse a room or lab and select **Reserve space**, create a booking, then open Notifications. A server generated notification appears immediately through Socket.IO. The booking can be edited or cancelled from My reservations.
+Open <http://localhost:8080>. Sign in with `student@ubbcluj.ro` and `demo123`. New registrations and bookings persist in PostgreSQL. Booking notifications are stored and delivered to connected clients through Socket.IO.
 
-Only Nginx publishes a host port. It routes the shell, four separately built static remotes, REST API traffic, and the Socket.IO upgrade. The browser requests remote entries through Nginx on the same origin. Docker services share private frontend/backend networks. Mock data is held in memory and resets when its container restarts.
+The Compose setup contains three separately deployed backend services and three separate PostgreSQL databases with persistent named volumes. The API Gateway validates JWTs and routes requests to internal services. Identity stores bcrypt password hashes; Resources and Bookings verify JWTs themselves, and booking ownership is checked by the Bookings service. Only Nginx publishes the app port; backend services and databases remain on private Docker networks.
 
-To work outside Docker, run `npm install` and then `npm run dev`. The workspaces serve on ports 5173–5177 and the mock API on 4000. The Docker URL is the supported integrated runtime; local Vite federation URLs can be adjusted as needed during development.
+The passwords and JWT/internal API keys in `.env.example` are development defaults only. Replace them before any deployment beyond local development. The services use TypeORM schema synchronization in development; production deployment needs versioned database migrations and managed secrets.
+
+## API routes
+
+All API routes are served through Nginx at `/api`:
+
+- `POST /api/auth/register` and `POST /api/auth/login` — create an account or issue a signed JWT.
+- `GET /api/resources` — list campus resources (JWT required).
+- `GET /api/bookings`, `POST /api/bookings`, `PATCH /api/bookings/:id`, `DELETE /api/bookings/:id` — manage the signed-in user's bookings.
+- `GET /api/notifications` — retrieve the user's persisted booking notifications.
+
+The frontend API client stores the returned session and sends its bearer token with protected requests. The gateway and internal services both verify the token. Registration accepts any valid email for this demo; university email verification and production identity management are not implemented.
 
 ## Workspaces
 
 - `apps/shell`: layout, routes, session state, error/loading boundaries, and one shared Socket.IO connection.
-- `apps/auth-mfe`: demo login and registration presentation.
+- `apps/auth-mfe`: login and registration UI.
 - `apps/resources-mfe`: resource search, filters, and reservation entry point.
 - `apps/bookings-mfe`: create, update, list, and cancel flows.
 - `apps/notifications-mfe`: notification history updated through the shared browser event bus.
 - `packages/platform`: API client, types, session helpers, and typed CustomEvent contracts.
-- `backend/mock-api`: development-only REST and Socket.IO server.
+- `backend/api-gateway`: JWT validation, API routing, and Socket.IO endpoint.
+- `backend/identity-service`: registration, password hashing, demo account seed, and JWT issuance.
+- `backend/resources-service`: persistent resource catalog.
+- `backend/bookings-service`: booking/notification persistence and resource-service lookup.
+- `backend/mock-api`: legacy in-memory demo API; no longer used by Docker Compose.
 
-## Demo security notice
+## Development commands
 
-The mock API uses a hard-coded demo identity and returns a placeholder token. The frontend stores that demo session in local storage. This is intentionally for development and must not be used for real authentication, authorization, or personal data. Phase 2 will introduce the NestJS API Gateway and Identity service; the frontend-facing REST contract and socket event will be retained behind the shared client.
+- `npm run dev` starts the integrated Docker Compose stack.
+- `npm run typecheck` checks the TypeScript workspaces.
+- `npm run build` builds the frontend and backend workspaces.
+- `npm run format` formats source files.
 
-## Phase 1 scope
+Individual Vite and NestJS workspace scripts are also available when connecting them to separately configured databases.
 
-This milestone demonstrates React, TypeScript, Vite, Module Federation, REST consumption, server-originated real-time notifications, and containerized deployment with Nginx. It does not yet implement the production backend, persistence, real identity, load-balanced application instances, RabbitMQ, Kafka, gRPC, FaaS, or the ten business services. Architecture notes and diagrams are in `docs/architecture` and `docs/diagrams`.
+## Scope and next infrastructure phase
+
+This phase provides secured REST endpoints, more than two internal backend services, PostgreSQL persistence, Nginx ingress, and server-side notifications. RabbitMQ, Kafka, FaaS, multi-instance service scaling, production database migrations, and the tutorial assignment are not implemented yet. Architecture notes and diagrams are in `docs/architecture` and `docs/diagrams`.

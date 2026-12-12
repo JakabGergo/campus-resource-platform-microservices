@@ -1,19 +1,21 @@
-# Frontend architecture — Phase 1
+# UniReserve architecture
 
 ## Runtime shape
 
-The browser loads one host shell. The shell's Vite Module Federation manifest points to separately built authentication, resources, bookings, and notifications remotes. React and ReactDOM are configured as shared dependencies so the remotes render inside the shell's React tree. Nginx proxies each remote prefix to its own static container; each entry is routed at `/<remote>/remoteEntry.js`, and its relative assets remain same-origin at `localhost:8080`. Nginx alone joins the ingress network that publishes the browser port. Frontend and backend service networks remain internal to Docker.
+The browser loads the host shell. Its Vite Module Federation manifest points to separately built authentication, resources, bookings, and notifications remotes. The shell owns top-level routing, navigation, the local session display, loading/error boundaries, and one Socket.IO client. Nginx routes remote assets and API requests; only Nginx publishes a host port.
 
-The shell owns the top-level React Router, navigation, session state, loading/error boundary, and a single Socket.IO connection. The authentication remote receives a login callback. The other remotes consume the shared API client and dispatch typed CustomEvents where user navigation must cross remote boundaries. A resource's reserve action emits `booking:start`; the shell routes to the booking form with that resource selected.
+## Backend services and data
 
-## Data and notification paths
+The NestJS API Gateway is the browser's REST entry point. It validates bearer JWTs for protected routes, forwards the authorization header, and routes requests to three internal services:
 
-REST requests use `/api` through Nginx to the mock API. The mock API owns its in-memory resources, reservations, and notification history. Booking POST/PATCH/DELETE handlers validate the request, update the in-memory booking collection, persist a notification item, and publish the item through Socket.IO. The shell socket listener broadcasts a typed `unireserve:notification:received` CustomEvent; the notifications remote subscribes and updates its view without refreshing.
+- Identity owns accounts and issues signed JWTs after validating passwords.
+- Resources owns the resource catalog.
+- Bookings owns reservations and their notification history. It calls Resources to validate the selected resource and sends a signed internal notification request to the Gateway for Socket.IO delivery.
 
-## Replace the mock API
+Each service has its own PostgreSQL container and persistent named volume. Database ports and backend ports are not published to the host. Resources and Bookings verify JWTs as well as the gateway, and Bookings enforces reservation ownership.
 
-Keep the frontend contract in `packages/platform/src/api/client.ts`. In a later phase, point Nginx `/api` to the NestJS API Gateway and configure the shell's Socket.IO connection to its notification endpoint. Preserve the existing REST shapes and notification payload (or adapt them in the shared client). The browser should not know which business service owns a resource or booking; the gateway and internal service contracts handle that routing.
+## REST and notification paths
 
-## Important limitations
+The shared browser API client calls `/api` through Nginx and adds its stored bearer token to protected requests. The Gateway forwards those requests to an internal service. When a booking is created, edited, or cancelled, Bookings stores a notification in its database and asks the Gateway to publish the notification to connected clients. The shell dispatches the received item to the notifications remote through a browser CustomEvent.
 
-The demo credentials, placeholder token, local-storage session, and in-memory records are not production security or persistence. The registration page is a presentation stub in this milestone. Each remote is independently built, but this Compose setup is a single instance of each service. Browser runtime URLs currently target `http://localhost:8080` for Docker assessment use.
+The current service-to-service notification delivery is direct HTTP with an internal API key. RabbitMQ/Kafka delivery, Socket.IO horizontal scaling, and production database migrations are future work. TypeORM schema synchronization is enabled only in the Compose development configuration.
