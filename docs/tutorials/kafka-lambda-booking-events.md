@@ -2,8 +2,6 @@
 
 This tutorial follows a real UniReserve booking lifecycle event from the REST API through Kafka, into a serverless function, and finally into the Event Processor's database. It explains how the services connect, how Compose configures them, and how to verify the complete path locally.
 
-The configured project repository is <https://github.com/JakabGergo/campus-resource-platform-microservices>. Its public visibility has not been verified; confirm anonymous access before submitting it as a public example repository.
-
 ## 1. What the example demonstrates
 
 UniReserve separates a synchronous user request from asynchronous processing:
