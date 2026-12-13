@@ -3,12 +3,10 @@
 ```mermaid
 flowchart LR
   Student[Student or staff member]
-  Admin[University administrator]
-  System[UniReserve campus booking platform]
-  Gateway[API Gateway]
-  Student -->|Browse spaces, book, receive updates| System
-  Admin -->|Review campus workspace| System
-  System -->|REST + Socket.IO| Gateway
+  Staff[Campus staff]
+  System[UniReserve campus resource booking platform]
+  Student -->|Browse resources, manage bookings, receive notifications| System
+  Staff -->|Review resource availability and bookings| System
 ```
 
-The Gateway routes authenticated REST requests to the Identity, Resources, and Bookings services. Its internal implementation and PostgreSQL data stores are shown in the C4 container model.
+This C4 context view shows the people who use UniReserve and the system boundary. The React application is the user-facing interface; authentication, resource and booking services, notifications, messaging infrastructure, and persistence are internal implementation details shown in the [container model](c4-containers.md). The web application exposes secured REST operations and server-push notifications to signed-in users.
