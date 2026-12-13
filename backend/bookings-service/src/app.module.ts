@@ -3,6 +3,7 @@ import { JwtModule } from "@nestjs/jwt";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { BookingController } from "./booking.controller";
 import { BookingEventPublisher } from "./booking-event.publisher";
+import { BookingEventStreamPublisher } from "./booking-event-stream.publisher";
 import { BookingEntity } from "./booking.entity";
 import { BookingService } from "./booking.service";
 import { NotificationEntity } from "./notification.entity";
@@ -25,6 +26,10 @@ if (!jwtSecret || !databaseUrl) {
     JwtModule.register({ secret: jwtSecret }),
   ],
   controllers: [BookingController],
-  providers: [BookingService, BookingEventPublisher],
+  providers: [
+    BookingService,
+    BookingEventPublisher,
+    BookingEventStreamPublisher,
+  ],
 })
 export class AppModule {}

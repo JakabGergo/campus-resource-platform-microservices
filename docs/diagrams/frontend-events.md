@@ -12,6 +12,8 @@ sequenceDiagram
   participant BS as Bookings service
   participant Q as RabbitMQ
   participant RD as Redis
+  participant K as Kafka
+  participant EP as Event Processor
   participant F as Notifications MFE
   U->>RM: Select Reserve space
   RM-->>S: CustomEvent booking:start(resourceId)
@@ -26,6 +28,9 @@ sequenceDiagram
   G2->>RD: Publish to user's Socket.IO room
   RD-->>G1: Forward room event across gateways
   G1-->>S: Socket.IO notification
+  BS->>K: Append keyed booking lifecycle event
+  K->>EP: Consumer group reads event
+  EP->>EP: Idempotently persist audit projection
   S-->>F: CustomEvent notification:received
   F-->>U: Update notification history immediately
 ```

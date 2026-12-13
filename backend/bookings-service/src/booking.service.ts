@@ -9,6 +9,10 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import type { CreateBookingDto, UpdateBookingDto } from "./booking.dto";
 import { BookingEventPublisher } from "./booking-event.publisher";
+import {
+  BookingEventStreamPublisher,
+  type BookingEventType,
+} from "./booking-event-stream.publisher";
 import { BookingEntity } from "./booking.entity";
 import { NotificationEntity } from "./notification.entity";
 
@@ -33,6 +37,7 @@ export class BookingService {
     @InjectRepository(NotificationEntity)
     private readonly notifications: Repository<NotificationEntity>,
     private readonly bookingEvents: BookingEventPublisher,
+    private readonly eventStream: BookingEventStreamPublisher,
   ) {}
 
   async list(user: AuthClaims) {
@@ -85,6 +90,7 @@ export class BookingService {
       `${resource.name} is booked for ${input.date} from ${input.startTime} to ${input.endTime}.`,
       "success",
     );
+    await this.publishBookingEvent("booking.created", booking);
     return booking;
   }
 
@@ -100,6 +106,7 @@ export class BookingService {
       `${booking.resourceName} reservation has been changed to ${booking.date}, ${booking.startTime}–${booking.endTime}.`,
       "info",
     );
+    await this.publishBookingEvent("booking.updated", saved);
     return saved;
   }
 
@@ -113,6 +120,7 @@ export class BookingService {
       `${booking.resourceName} reservation for ${booking.date} was cancelled.`,
       "warning",
     );
+    await this.publishBookingEvent("booking.cancelled", booking);
   }
 
   listNotifications(user: AuthClaims) {
@@ -170,6 +178,20 @@ export class BookingService {
     } catch (error) {
       console.error(
         "RabbitMQ notification publish failed; the notification remains stored in PostgreSQL:",
+        error,
+      );
+    }
+  }
+
+  private async publishBookingEvent(
+    eventType: BookingEventType,
+    booking: BookingEntity,
+  ) {
+    try {
+      await this.eventStream.publish(eventType, booking);
+    } catch (error) {
+      console.error(
+        `Kafka event ${eventType} failed; booking ${booking.id} remains persisted:`,
         error,
       );
     }

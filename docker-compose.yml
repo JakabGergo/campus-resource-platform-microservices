@@ -150,6 +150,58 @@ services:
     networks: [backend]
     restart: unless-stopped
 
+  kafka:
+    image: apache/kafka:4.1.1
+    hostname: kafka
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    networks: [backend]
+    restart: unless-stopped
+
+  event-processor-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: events_db
+      POSTGRES_USER: ${EVENTS_DB_USER:-events_user}
+      POSTGRES_PASSWORD: ${EVENTS_DB_PASSWORD:-events_dev_password}
+    volumes:
+      - events-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+    restart: unless-stopped
+
   identity-service:
     build:
       context: .
@@ -221,12 +273,16 @@ services:
       DATABASE_URL: postgresql://${BOOKINGS_DB_USER:-bookings_user}:${BOOKINGS_DB_PASSWORD:-bookings_dev_password}@bookings-db:5432/bookings_db
       RESOURCES_SERVICE_URL: http://resources-service:4102
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-unireserve}:${RABBITMQ_PASSWORD:-dev-only-rabbitmq-password}@rabbitmq:5672
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_TOPIC: unireserve.booking-events
     depends_on:
       bookings-db:
         condition: service_healthy
       resources-service:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     networks: [backend]
     restart: unless-stopped
@@ -255,6 +311,7 @@ services:
       IDENTITY_SERVICE_URL: http://identity-service:4101
       RESOURCES_SERVICE_URL: http://resources-service:4102
       BOOKINGS_SERVICE_URL: http://bookings-service:4103
+      EVENT_PROCESSOR_URL: http://event-processor:4104
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-unireserve}:${RABBITMQ_PASSWORD:-dev-only-rabbitmq-password}@rabbitmq:5672
       INSTANCE_ID: api-gateway-1
@@ -264,6 +321,8 @@ services:
       resources-service:
         condition: service_healthy
       bookings-service:
+        condition: service_healthy
+      event-processor:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -298,6 +357,7 @@ services:
       IDENTITY_SERVICE_URL: http://identity-service:4101
       RESOURCES_SERVICE_URL: http://resources-service:4102
       BOOKINGS_SERVICE_URL: http://bookings-service:4103
+      EVENT_PROCESSOR_URL: http://event-processor:4104
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-unireserve}:${RABBITMQ_PASSWORD:-dev-only-rabbitmq-password}@rabbitmq:5672
       INSTANCE_ID: api-gateway-2
@@ -307,6 +367,8 @@ services:
       resources-service:
         condition: service_healthy
       bookings-service:
+        condition: service_healthy
+      event-processor:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -328,6 +390,38 @@ services:
         aliases: [api-gateway]
     restart: unless-stopped
 
+  event-processor:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        WORKSPACE: "@unireserve/event-processor"
+    environment:
+      NODE_ENV: development
+      PORT: 4104
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deployment}
+      DATABASE_URL: postgresql://${EVENTS_DB_USER:-events_user}:${EVENTS_DB_PASSWORD:-events_dev_password}@event-processor-db:5432/events_db
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_TOPIC: unireserve.booking-events
+    depends_on:
+      event-processor-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4104/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+    restart: unless-stopped
+
 networks:
   frontend:
     internal: true
@@ -340,3 +434,5 @@ volumes:
   resources-data:
   bookings-data:
   rabbitmq-data:
+  kafka-data:
+  events-data:

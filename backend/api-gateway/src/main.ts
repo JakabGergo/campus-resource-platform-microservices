@@ -55,9 +55,11 @@ async function bootstrap() {
         ? process.env.IDENTITY_SERVICE_URL
         : section === "resources"
           ? process.env.RESOURCES_SERVICE_URL
-          : section === "bookings" || section === "notifications"
-            ? process.env.BOOKINGS_SERVICE_URL
-            : undefined;
+          : section === "booking-events"
+            ? process.env.EVENT_PROCESSOR_URL
+            : section === "bookings" || section === "notifications"
+              ? process.env.BOOKINGS_SERVICE_URL
+              : undefined;
     if (!serviceUrl) {
       res.status(404).json({ message: "API route not found." });
       return;
