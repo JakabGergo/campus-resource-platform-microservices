@@ -1,0 +1,21 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: UniReserve booking insights AWS Lambda function
+
+Resources:
+  BookingInsightsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: unireserve-booking-insights
+      Runtime: nodejs22.x
+      Handler: index.handler
+      CodeUri: .
+      MemorySize: 128
+      Timeout: 5
+      Policies:
+        - AWSLambdaBasicExecutionRole
+
+Outputs:
+  BookingInsightsFunctionName:
+    Description: Function name to configure in the Event Processor
+    Value: !Ref BookingInsightsFunction

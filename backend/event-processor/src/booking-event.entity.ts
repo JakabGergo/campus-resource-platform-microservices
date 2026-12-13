@@ -13,6 +13,13 @@ export interface BookingSnapshot {
   status: string;
 }
 
+export interface BookingInsights {
+  eventId: string;
+  durationMinutes: number;
+  daysUntilBooking: number;
+  timeBand: "morning" | "afternoon" | "evening";
+}
+
 @Entity({ name: "booking_events" })
 @Index(["userId", "occurredAt"])
 export class BookingEventEntity {
@@ -39,6 +46,9 @@ export class BookingEventEntity {
 
   @Column({ type: "jsonb" })
   booking!: BookingSnapshot;
+
+  @Column({ type: "jsonb", nullable: true })
+  insights!: BookingInsights | null;
 
   @Column({ type: "timestamptz", default: () => "CURRENT_TIMESTAMP" })
   recordedAt!: Date;

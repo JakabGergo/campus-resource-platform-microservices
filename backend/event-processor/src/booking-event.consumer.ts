@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 import { Kafka, type Consumer } from "kafkajs";
+import { BookingInsightsInvoker } from "./booking-insights.invoker";
 import type { BookingSnapshot } from "./booking-event.entity";
 import { BookingEventService } from "./booking-event.service";
 
@@ -14,7 +15,7 @@ const BOOKING_EVENTS_TOPIC =
 type BookingEventType =
   "booking.created" | "booking.updated" | "booking.cancelled";
 
-interface BookingEvent {
+export interface BookingEvent {
   eventId: string;
   eventType: BookingEventType;
   schemaVersion: 1;
@@ -66,7 +67,10 @@ export class BookingEventConsumer implements OnModuleInit, OnModuleDestroy {
   private consumer?: Consumer;
   private stopping = false;
 
-  constructor(private readonly events: BookingEventService) {}
+  constructor(
+    private readonly events: BookingEventService,
+    private readonly insights: BookingInsightsInvoker,
+  ) {}
 
   async onModuleInit() {
     const brokers = process.env.KAFKA_BROKERS?.split(",")
@@ -124,9 +128,11 @@ export class BookingEventConsumer implements OnModuleInit, OnModuleDestroy {
             return;
           }
 
+          const bookingInsights = await this.insights.invoke(parsed);
           await this.events.record({
             ...parsed,
             occurredAt: new Date(parsed.occurredAt),
+            insights: bookingInsights,
           });
         },
       })

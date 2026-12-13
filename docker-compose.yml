@@ -202,6 +202,23 @@ services:
     networks: [backend]
     restart: unless-stopped
 
+  booking-insights-lambda:
+    build:
+      context: .
+      dockerfile: backend/booking-insights-lambda/Dockerfile
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:8080/2015-03-31/functions/function/invocations',{method:'POST',headers:{'content-type':'application/json'},body:'{\\\"healthcheck\\\":true}'}).then(async r=>{const b=await r.json();process.exit(r.ok&&b.status==='ok'?0:1)}).catch(()=>process.exit(1))\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks: [backend]
+    restart: unless-stopped
+
   identity-service:
     build:
       context: .
@@ -403,10 +420,15 @@ services:
       DATABASE_URL: postgresql://${EVENTS_DB_USER:-events_user}:${EVENTS_DB_PASSWORD:-events_dev_password}@event-processor-db:5432/events_db
       KAFKA_BROKERS: kafka:9092
       KAFKA_TOPIC: unireserve.booking-events
+      LAMBDA_INVOKE_URL: http://booking-insights-lambda:8080/2015-03-31/functions/function/invocations
+      LAMBDA_FUNCTION_NAME: ${LAMBDA_FUNCTION_NAME:-unireserve-booking-insights}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
     depends_on:
       event-processor-db:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      booking-insights-lambda:
         condition: service_healthy
     healthcheck:
       test:

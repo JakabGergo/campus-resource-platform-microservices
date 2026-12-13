@@ -4,6 +4,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { BookingEventConsumer } from "./booking-event.consumer";
 import { BookingEventController } from "./booking-event.controller";
 import { BookingEventEntity } from "./booking-event.entity";
+import { BookingInsightsInvoker } from "./booking-insights.invoker";
 import { BookingEventService } from "./booking-event.service";
 
 const jwtSecret = process.env.JWT_SECRET;
@@ -24,6 +25,10 @@ if (!jwtSecret || !databaseUrl) {
     JwtModule.register({ secret: jwtSecret }),
   ],
   controllers: [BookingEventController],
-  providers: [BookingEventService, BookingEventConsumer],
+  providers: [
+    BookingEventService,
+    BookingEventConsumer,
+    BookingInsightsInvoker,
+  ],
 })
 export class AppModule {}

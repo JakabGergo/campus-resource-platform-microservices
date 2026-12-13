@@ -11,7 +11,8 @@ Two NestJS API Gateway instances provide the browser's REST entry point. Each va
 - Identity owns accounts and issues signed JWTs after validating passwords.
 - Resources owns the resource catalog.
 - Bookings owns reservations and their notification history. It calls Resources to validate the selected resource and publishes notification events to RabbitMQ.
-- The Event Processor consumes booking lifecycle events from Kafka and stores an idempotent audit projection in its own PostgreSQL database.
+- The Event Processor consumes booking lifecycle events from Kafka, invokes the AWS Lambda-compatible Booking Insights function, and stores an idempotent enriched projection in its own PostgreSQL database.
+- Booking Insights computes duration, lead time, and time-of-day band. Compose runs the function in the AWS Lambda Node.js 22 base image with the Runtime Interface Emulator; an AWS SAM template deploys the same handler to managed Lambda.
 
 Each service has its own PostgreSQL container and persistent named volume. Database ports and backend ports are not published to the host. Resources, Bookings, and the Event Processor verify JWTs as well as the gateway, and Bookings enforces reservation ownership.
 
@@ -21,4 +22,4 @@ The gateway instances consume notification events from a shared RabbitMQ queue a
 
 The shared browser API client calls `/api` through Nginx and adds its stored bearer token to protected requests. The Gateway forwards those requests to an internal service. When a booking is created, edited, or cancelled, Bookings stores a notification in its database and publishes a durable RabbitMQ event. One gateway replica consumes the event and emits it to the user's Socket.IO room; Redis propagates the room event to clients connected to either replica. The shell dispatches the received item to the notifications remote through a browser CustomEvent.
 
-Kafka partitions booking events by booking ID so lifecycle changes for one booking retain order. The Event Processor uses a dedicated consumer group and commits progress after database writes; unique event IDs make replayed deliveries idempotent. RabbitMQ carries notification work, while Kafka is the retained, replayable booking event stream. The single-node Compose broker is for development and does not provide broker-level high availability. Production database migrations are future work. TypeORM schema synchronization is enabled only in the Compose development configuration.
+Kafka partitions booking events by booking ID so lifecycle changes for one booking retain order. The Event Processor enriches events by invoking Booking Insights before recording them, then commits progress after the database write; unique event IDs make replayed deliveries idempotent. RabbitMQ carries notification work, while Kafka is the retained, replayable booking event stream. The single-node Compose broker and Lambda emulator are for development and do not provide production-level high availability or Lambda autoscaling. Production database migrations are future work. TypeORM schema synchronization is enabled only in the Compose development configuration.

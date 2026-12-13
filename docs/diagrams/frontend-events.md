@@ -14,6 +14,7 @@ sequenceDiagram
   participant RD as Redis
   participant K as Kafka
   participant EP as Event Processor
+  participant L as Booking Insights Lambda
   participant F as Notifications MFE
   U->>RM: Select Reserve space
   RM-->>S: CustomEvent booking:start(resourceId)
@@ -30,7 +31,9 @@ sequenceDiagram
   G1-->>S: Socket.IO notification
   BS->>K: Append keyed booking lifecycle event
   K->>EP: Consumer group reads event
-  EP->>EP: Idempotently persist audit projection
+  EP->>L: Invoke booking insights function
+  L-->>EP: Return duration, lead time, and time band
+  EP->>EP: Idempotently persist enriched audit projection
   S-->>F: CustomEvent notification:received
   F-->>U: Update notification history immediately
 ```

@@ -9,6 +9,7 @@ flowchart LR
   Redis[(Redis Pub/Sub)]
   RabbitMQ[(RabbitMQ: booking notification exchange and queue)]
   Kafka[(Kafka: booking event stream)]
+  Lambda[Booking Insights: AWS Lambda function]
   Identity[Identity service: NestJS]
   Resources[Resources service: NestJS]
   Bookings[Bookings service: NestJS]
@@ -41,6 +42,7 @@ flowchart LR
   Bookings -->|Resource lookup with user's JWT| Resources
   Bookings -->|Keyed lifecycle events| Kafka
   Kafka -->|Consumer group| EventProcessor
+  EventProcessor -->|Synchronous event enrichment| Lambda
 ```
 
-The backend services, Redis, RabbitMQ, Kafka, and databases are on a private Docker network. PostgreSQL databases, RabbitMQ, and Kafka have persistent named volumes. RabbitMQ distributes booking notification events to one gateway consumer; Redis carries resulting Socket.IO room events between gateway replicas. Kafka retains keyed booking lifecycle events for the Event Processor consumer group. Nginx balances REST requests and pins polling sessions to one replica. FaaS and production migrations are not part of this phase.
+The backend services, Redis, RabbitMQ, Kafka, Lambda runtime, and databases are on a private Docker network. PostgreSQL databases, RabbitMQ, and Kafka have persistent named volumes. RabbitMQ distributes booking notification events to one gateway consumer; Redis carries resulting Socket.IO room events between gateway replicas. Kafka retains keyed booking lifecycle events for the Event Processor consumer group. The processor invokes Booking Insights to calculate analytics fields before storing its event projection. Compose uses the Lambda Runtime Interface Emulator; the same handler has an AWS SAM deployment template. Nginx balances REST requests and pins polling sessions to one replica.
