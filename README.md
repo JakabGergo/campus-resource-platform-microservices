@@ -44,8 +44,6 @@ The documentation describes the actual service boundaries, data ownership, proto
 - [UML-style booking and notification sequence](docs/diagrams/frontend-events.md) and [micro-frontend deployment diagram](docs/diagrams/module-federation.md).
 - [Tutorial: Kafka booking events with Lambda enrichment](docs/tutorials/kafka-lambda-booking-events.md) — a working, locally testable walkthrough of the event-streaming path.
 
-The configured repository URL is <https://github.com/JakabGergo/campus-resource-platform-microservices>. Its public visibility was not verified; confirm that it is accessible without authentication before submitting it as the required public Git example.
-
 ## Workspaces
 
 - `apps/shell`: layout, routes, session state, error/loading boundaries, and one shared Socket.IO connection.
@@ -70,7 +68,3 @@ The configured repository URL is <https://github.com/JakabGergo/campus-resource-
 - `npm run format` formats source files.
 
 Individual Vite and NestJS workspace scripts are also available when connecting them to separately configured databases. Running the API Gateway and backend services outside Compose requires Redis (`REDIS_URL`), RabbitMQ (`RABBITMQ_URL`), Kafka (`KAFKA_BROKERS`), and either the local Lambda invocation URL or AWS Lambda credentials/permissions; Compose starts the local dependencies automatically. The included Kafka broker and Lambda runtime are single-node development setups and do not provide production-level high availability or Lambda autoscaling.
-
-## Scope and next infrastructure phase
-
-Implemented assessment components include secured REST endpoints, more than two internal backend services, PostgreSQL persistence, Nginx ingress and API load balancing, RabbitMQ messaging, Kafka event streaming, an AWS Lambda-compatible FaaS, Redis-backed cross-instance server notifications, micro-frontends, and Docker Compose deployment. The architecture diagrams and event-streaming tutorial are included above. Remaining production-readiness work includes versioned database migrations, managed secrets, high-availability broker/database configurations, and deployment of the Lambda function and Event Processor to AWS.
