@@ -10,14 +10,14 @@ Two NestJS API Gateway instances provide the browser's REST entry point. Each va
 
 - Identity owns accounts and issues signed JWTs after validating passwords.
 - Resources owns the resource catalog.
-- Bookings owns reservations and their notification history. It calls Resources to validate the selected resource and sends a signed internal notification request to the Gateway for Socket.IO delivery.
+- Bookings owns reservations and their notification history. It calls Resources to validate the selected resource and publishes notification events to RabbitMQ.
 
 Each service has its own PostgreSQL container and persistent named volume. Database ports and backend ports are not published to the host. Resources and Bookings verify JWTs as well as the gateway, and Bookings enforces reservation ownership.
 
-The gateway instances use the Socket.IO Redis adapter to distribute room events through a private Redis service. Redis is used for cross-instance notification delivery, not as the source of persisted booking or notification data.
+The gateway instances consume notification events from a shared RabbitMQ queue and use the Socket.IO Redis adapter to distribute room events through a private Redis service. RabbitMQ handles service messaging; Redis handles cross-instance socket delivery, not persisted booking or notification data.
 
 ## REST and notification paths
 
-The shared browser API client calls `/api` through Nginx and adds its stored bearer token to protected requests. The Gateway forwards those requests to an internal service. When a booking is created, edited, or cancelled, Bookings stores a notification in its database and asks the Gateway to publish the notification to connected clients. The shell dispatches the received item to the notifications remote through a browser CustomEvent.
+The shared browser API client calls `/api` through Nginx and adds its stored bearer token to protected requests. The Gateway forwards those requests to an internal service. When a booking is created, edited, or cancelled, Bookings stores a notification in its database and publishes a durable RabbitMQ event. One gateway replica consumes the event and emits it to the user's Socket.IO room; Redis propagates the room event to clients connected to either replica. The shell dispatches the received item to the notifications remote through a browser CustomEvent.
 
-The current service-to-service notification delivery is direct HTTP with an internal API key. RabbitMQ/Kafka delivery and production database migrations are future work. TypeORM schema synchronization is enabled only in the Compose development configuration.
+Kafka event streaming and production database migrations are future work. TypeORM schema synchronization is enabled only in the Compose development configuration.

@@ -2,16 +2,15 @@ import "dotenv/config";
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
-import { json, type NextFunction, type Request, type Response } from "express";
+import { json, type Request, type Response } from "express";
 import { AppModule } from "./app.module";
-import { NotificationGateway } from "./notification.gateway";
 import { RedisIoAdapter } from "./redis-io.adapter";
+import { RabbitMqNotificationConsumer } from "./rabbitmq-notification.consumer";
 
 const port = Number(process.env.PORT ?? 4000);
 const jwtSecret = process.env.JWT_SECRET;
-const internalApiKey = process.env.INTERNAL_API_KEY;
-if (!jwtSecret || !internalApiKey) {
-  throw new Error("JWT_SECRET and INTERNAL_API_KEY must be configured.");
+if (!jwtSecret) {
+  throw new Error("JWT_SECRET must be configured.");
 }
 
 async function bootstrap() {
@@ -26,7 +25,6 @@ async function bootstrap() {
   app.useWebSocketAdapter(socketAdapter);
   app.use(json());
   const jwt = app.get(JwtService);
-  const notifications = app.get(NotificationGateway);
 
   app.use("/api", async (req: Request, res: Response) => {
     res.setHeader("X-API-Instance", process.env.INSTANCE_ID ?? "api-gateway");
@@ -94,28 +92,9 @@ async function bootstrap() {
     }
   });
 
-  app.use(
-    "/internal/notifications",
-    (req: Request, res: Response, next: NextFunction) => {
-      if (req.method !== "POST") {
-        next();
-        return;
-      }
-      if (req.header("x-internal-api-key") !== internalApiKey) {
-        res.status(401).json({ message: "Invalid internal API key." });
-        return;
-      }
-      const body = req.body as Record<string, unknown>;
-      if (typeof body.userId !== "string") {
-        res.status(400).json({ message: "Notification userId is required." });
-        return;
-      }
-      notifications.publish({ ...body, userId: body.userId });
-      res.status(204).end();
-    },
-  );
-
+  app.enableShutdownHooks();
   await app.listen(port, "0.0.0.0");
+  await app.get(RabbitMqNotificationConsumer).start();
   console.log(`UniReserve API gateway listening on ${port}`);
 }
 

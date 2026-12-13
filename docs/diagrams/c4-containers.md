@@ -7,6 +7,7 @@ flowchart LR
   Gateway1[API Gateway instance 1]
   Gateway2[API Gateway instance 2]
   Redis[(Redis Pub/Sub)]
+  RabbitMQ[(RabbitMQ: booking notification exchange and queue)]
   Identity[Identity service: NestJS]
   Resources[Resources service: NestJS]
   Bookings[Bookings service: NestJS]
@@ -19,6 +20,9 @@ flowchart LR
   Nginx -->|Round-robin /api; sticky /socket.io| Gateway2
   Gateway1 <-->|Socket.IO room events| Redis
   Gateway2 <-->|Socket.IO room events| Redis
+  Bookings -->|Durable notification events| RabbitMQ
+  RabbitMQ -->|Shared consumer queue| Gateway1
+  RabbitMQ -->|Shared consumer queue| Gateway2
   Gateway1 -->|Auth, resource, booking REST| Identity
   Gateway1 -->|Auth, resource, booking REST| Resources
   Gateway1 -->|Auth, resource, booking REST| Bookings
@@ -29,8 +33,6 @@ flowchart LR
   Resources --> ResourcesDB
   Bookings --> BookingsDB
   Bookings -->|Resource lookup with user's JWT| Resources
-  Bookings -->|Internal notification HTTP| Gateway1
-  Bookings -->|Internal notification HTTP| Gateway2
 ```
 
-The backend services, Redis, and databases are on a private Docker network. PostgreSQL databases have separate containers and persistent named volumes. Redis carries Socket.IO room events between gateway replicas, while Nginx balances REST requests and pins polling sessions to one replica. RabbitMQ, Kafka, FaaS, and production migrations are not part of this phase.
+The backend services, Redis, RabbitMQ, and databases are on a private Docker network. PostgreSQL databases and RabbitMQ have persistent named volumes. RabbitMQ distributes booking notification events to one gateway consumer; Redis carries resulting Socket.IO room events between gateway replicas. Nginx balances REST requests and pins polling sessions to one replica. Kafka, FaaS, and production migrations are not part of this phase.

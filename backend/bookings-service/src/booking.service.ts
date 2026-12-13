@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import type { CreateBookingDto, UpdateBookingDto } from "./booking.dto";
+import { BookingEventPublisher } from "./booking-event.publisher";
 import { BookingEntity } from "./booking.entity";
 import { NotificationEntity } from "./notification.entity";
 
@@ -31,6 +32,7 @@ export class BookingService {
     private readonly bookings: Repository<BookingEntity>,
     @InjectRepository(NotificationEntity)
     private readonly notifications: Repository<NotificationEntity>,
+    private readonly bookingEvents: BookingEventPublisher,
   ) {}
 
   async list(user: AuthClaims) {
@@ -163,29 +165,13 @@ export class BookingService {
     const notification = await this.notifications.save(
       this.notifications.create({ userId, title, message, type, read: false }),
     );
-    const gatewayUrl = process.env.API_GATEWAY_INTERNAL_URL;
-    const internalApiKey = process.env.INTERNAL_API_KEY;
-    if (!gatewayUrl || !internalApiKey) {
-      throw new Error(
-        "API_GATEWAY_INTERNAL_URL and INTERNAL_API_KEY must be configured.",
-      );
-    }
     try {
-      const response = await fetch(gatewayUrl, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-internal-api-key": internalApiKey,
-        },
-        body: JSON.stringify(notification),
-      });
-      if (!response.ok) {
-        console.error(
-          `Notification websocket delivery failed (${response.status}).`,
-        );
-      }
+      await this.bookingEvents.publishNotification(notification);
     } catch (error) {
-      console.error("Notification websocket delivery failed:", error);
+      console.error(
+        "RabbitMQ notification publish failed; the notification remains stored in PostgreSQL:",
+        error,
+      );
     }
   }
 

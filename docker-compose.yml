@@ -135,6 +135,21 @@ services:
     networks: [backend]
     restart: unless-stopped
 
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-unireserve}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-dev-only-rabbitmq-password}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+    restart: unless-stopped
+
   identity-service:
     build:
       context: .
@@ -205,12 +220,13 @@ services:
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deployment}
       DATABASE_URL: postgresql://${BOOKINGS_DB_USER:-bookings_user}:${BOOKINGS_DB_PASSWORD:-bookings_dev_password}@bookings-db:5432/bookings_db
       RESOURCES_SERVICE_URL: http://resources-service:4102
-      API_GATEWAY_INTERNAL_URL: http://api-gateway:4000/internal/notifications
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-only-internal-key}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-unireserve}:${RABBITMQ_PASSWORD:-dev-only-rabbitmq-password}@rabbitmq:5672
     depends_on:
       bookings-db:
         condition: service_healthy
       resources-service:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     networks: [backend]
     restart: unless-stopped
@@ -236,11 +252,11 @@ services:
       NODE_ENV: development
       PORT: 4000
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deployment}
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-only-internal-key}
       IDENTITY_SERVICE_URL: http://identity-service:4101
       RESOURCES_SERVICE_URL: http://resources-service:4102
       BOOKINGS_SERVICE_URL: http://bookings-service:4103
       REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-unireserve}:${RABBITMQ_PASSWORD:-dev-only-rabbitmq-password}@rabbitmq:5672
       INSTANCE_ID: api-gateway-1
     depends_on:
       identity-service:
@@ -250,6 +266,8 @@ services:
       bookings-service:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test:
@@ -277,11 +295,11 @@ services:
       NODE_ENV: development
       PORT: 4000
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deployment}
-      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-only-internal-key}
       IDENTITY_SERVICE_URL: http://identity-service:4101
       RESOURCES_SERVICE_URL: http://resources-service:4102
       BOOKINGS_SERVICE_URL: http://bookings-service:4103
       REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-unireserve}:${RABBITMQ_PASSWORD:-dev-only-rabbitmq-password}@rabbitmq:5672
       INSTANCE_ID: api-gateway-2
     depends_on:
       identity-service:
@@ -291,6 +309,8 @@ services:
       bookings-service:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test:
@@ -319,3 +339,4 @@ volumes:
   identity-data:
   resources-data:
   bookings-data:
+  rabbitmq-data:
