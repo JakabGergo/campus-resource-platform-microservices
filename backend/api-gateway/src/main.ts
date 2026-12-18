@@ -1,5 +1,6 @@
 import "dotenv/config";
 import "reflect-metadata";
+import { randomUUID } from "node:crypto";
 import { NestFactory } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
 import { json, type Request, type Response } from "express";
@@ -20,6 +21,8 @@ async function bootstrap() {
   }
 
   const app = await NestFactory.create(AppModule);
+  const instanceId = process.env.INSTANCE_ID ?? "api-gateway";
+
   const socketAdapter = new RedisIoAdapter(app);
   await socketAdapter.connectToRedis(redisUrl);
   app.useWebSocketAdapter(socketAdapter);
@@ -27,7 +30,20 @@ async function bootstrap() {
   const jwt = app.get(JwtService);
 
   app.use("/api", async (req: Request, res: Response) => {
-    res.setHeader("X-API-Instance", process.env.INSTANCE_ID ?? "api-gateway");
+    const requestId = randomUUID();
+    const startedAt = Date.now();
+    const requestPath = req.originalUrl.split("?")[0];
+    console.log(
+      `[api-gateway ${instanceId}] request_started id=${requestId} method=${req.method} path=${requestPath}`,
+    );
+    res.setHeader("X-API-Instance", instanceId);
+    res.setHeader("X-Request-ID", requestId);
+    res.on("finish", () => {
+      console.log(
+        `[api-gateway ${instanceId}] request_finished id=${requestId} method=${req.method} path=${requestPath} status=${res.statusCode} duration_ms=${Date.now() - startedAt}`,
+      );
+    });
+
     const path = req.originalUrl.replace(/^\/api/, "");
     const publicAuthRoute =
       req.method === "POST" &&
